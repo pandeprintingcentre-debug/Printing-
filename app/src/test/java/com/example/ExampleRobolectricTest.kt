@@ -55,6 +55,9 @@ class ExampleRobolectricTest {
         assertEquals("", defaults.ifscCode)
         assertFalse(defaults.showBankDetailsPublicly)
         assertFalse(defaults.is10MinDeliveryAvailable)
+        assertTrue(defaults.is1Hour50KmDeliveryEnabled)
+        assertEquals(50, defaults.maxExpressRadiusKm)
+        assertTrue(defaults.isAllIndiaDeliveryEnabled)
         assertEquals("9286507062", defaults.businessPhone)
     }
 }

@@ -171,6 +171,29 @@ fun OrdersAndTrackingScreen(
                         )
                     }
 
+                    if (order.roadRouteDetails.isNotBlank()) {
+                        Text(
+                            text = "Road / Route (${if (order.expressDistanceKm > 0) "${order.expressDistanceKm} KM" else "<50 KM"}): ${order.roadRouteDetails}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (order.attachedPdfName.isNotBlank()) {
+                        Text(
+                            text = "File: ${order.attachedPdfName}",
+                            fontSize = 11.sp,
+                            color = EmeraldSuccess,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (order.customInstructions.isNotBlank()) {
+                        Text(
+                            text = "Note: ${order.customInstructions}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     // Stepper Progress Bar
                     if (order.orderStatus != OrderStatuses.CANCELLED) {
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

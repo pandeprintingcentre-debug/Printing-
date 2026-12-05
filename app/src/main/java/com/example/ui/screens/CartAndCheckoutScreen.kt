@@ -23,12 +23,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Remove
@@ -41,6 +45,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +54,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +82,8 @@ import com.example.data.local.SavedCustomerProfile
 import com.example.data.local.entity.CartItemEntity
 import com.example.data.local.entity.ProductEntity
 import com.example.data.local.entity.StoreSettingsEntity
+import com.example.ui.components.CategoryThumbnailVisual
+import com.example.ui.components.ProductVisual
 import com.example.ui.i18n.UiStrings
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.ChampagneGold
@@ -95,16 +106,22 @@ fun CartAndCheckoutScreen(
     lastPlacedOrderNumber: String?,
     language: AppLanguage,
     strings: UiStrings,
+    preferredDeliveryMode: DeliveryMode? = null,
+    draftRoadRoute: String = "",
+    draftDistanceKm: Int = 10,
     calculateDeliveryCharge: (Int, DeliveryMode, StoreSettingsEntity) -> Int,
     computeEstimatedDelivery: (DeliveryMode, StoreSettingsEntity) -> String,
     onUpdateCartQuantity: (CartItemEntity, Int) -> Unit,
     onRemoveCartItem: (Long) -> Unit,
+    onOpenCustomPrint: () -> Unit = {},
     onPlaceOrder: (
         customerName: String,
         mobile: String,
         address: String,
         cityPincode: String,
         deliveryMode: DeliveryMode,
+        roadRouteDetails: String,
+        expressDistanceKm: Int,
         paymentMethod: PaymentMethodOption,
         paymentScreenshotUri: String,
         customInstructions: String,
@@ -140,12 +157,17 @@ fun CartAndCheckoutScreen(
     var directSize by remember(selectedDirectProduct) { mutableStateOf(selectedDirectProduct?.sizeLabel ?: "") }
     var productDropdownExpanded by remember { mutableStateOf(false) }
 
-    var deliveryMode by remember { mutableStateOf(DeliveryMode.LOCAL) }
+    var deliveryMode by remember(preferredDeliveryMode) {
+        mutableStateOf(preferredDeliveryMode ?: DeliveryMode.LOCAL)
+    }
+    var roadRouteDetails by remember(draftRoadRoute) { mutableStateOf(draftRoadRoute) }
+    var expressDistanceKm by remember(draftDistanceKm) { mutableIntStateOf(draftDistanceKm.coerceIn(1, 50)) }
     var paymentMethod by remember { mutableStateOf(PaymentMethodOption.UPI) }
     var paymentScreenshotUri by remember { mutableStateOf("") }
     var attachedPhotoUri by remember { mutableStateOf("") }
     var attachedPdfUri by remember { mutableStateOf("") }
     var attachedPdfName by remember { mutableStateOf("") }
+    var detectedPdfPages by remember { mutableIntStateOf(0) }
     var customInstructions by remember { mutableStateOf("") }
     var formError by remember { mutableStateOf<String?>(null) }
 
@@ -171,9 +193,11 @@ fun CartAndCheckoutScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
+            val pages = IntentHelpers.getPdfPageCount(context, uri)
             val (saved, name) = IntentHelpers.copyUriToAppStorage(context, uri, "order_pdf")
             attachedPdfUri = saved
             attachedPdfName = name
+            detectedPdfPages = pages
         }
     }
 
@@ -289,6 +313,38 @@ fun CartAndCheckoutScreen(
             style = MaterialTheme.typography.headlineSmall
         )
 
+        // Shortcut to Custom Photo / Any-Page PDF Print Studio
+        Surface(
+            onClick = onOpenCustomPrint,
+            shape = RoundedCornerShape(14.dp),
+            color = ObsidianBlack,
+            border = BorderStroke(1.dp, BrightGold),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("checkout_open_custom_print_btn")
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(Icons.Filled.Print, contentDescription = null, tint = BrightGold, modifier = Modifier.size(22.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.customPrintTitle,
+                        color = BrightGold,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = strings.customPrintSub,
+                        color = PureWhite.copy(alpha = 0.8f),
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
         // Cart Items or Direct Product Selector
         if (cartItems.isNotEmpty()) {
             cartItems.forEach { item ->
@@ -303,6 +359,15 @@ fun CartAndCheckoutScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            CategoryThumbnailVisual(
+                                category = item.category,
+                                imageKey = item.imageKey,
+                                customImageUri = item.customImageUri,
+                                title = item.productName,
+                                sizeOrMeta = item.selectedSize,
+                                modifier = Modifier.size(64.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.productName, style = MaterialTheme.typography.titleSmall)
                                 if (item.selectedSize.isNotBlank()) {
@@ -377,8 +442,15 @@ fun CartAndCheckoutScreen(
                             expanded = productDropdownExpanded,
                             onDismissRequest = { productDropdownExpanded = false }
                         ) {
-                            allProducts.take(40).forEach { prod ->
+                            allProducts.forEach { prod ->
                                 DropdownMenuItem(
+                                    leadingIcon = {
+                                        ProductVisual(
+                                            product = prod,
+                                            modifier = Modifier.size(40.dp),
+                                            showDetailsOverlay = false
+                                        )
+                                    },
                                     text = { Text("${prod.name} (₹${prod.sellingPrice})") },
                                     onClick = {
                                         selectedDirectProduct = prod
@@ -386,6 +458,23 @@ fun CartAndCheckoutScreen(
                                         productDropdownExpanded = false
                                     }
                                 )
+                            }
+                        }
+                    }
+
+                    selectedDirectProduct?.let { prod ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ProductVisual(
+                                product = prod,
+                                modifier = Modifier.size(64.dp),
+                                showDetailsOverlay = false
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(prod.name, style = MaterialTheme.typography.titleSmall)
+                                Text("₹${prod.sellingPrice} · ${prod.subCategory}", fontSize = 12.sp, color = DeepBronzeGold)
                             }
                         }
                     }
@@ -458,7 +547,7 @@ fun CartAndCheckoutScreen(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("2. Upload Design Photo / PDF & Notes", style = MaterialTheme.typography.titleMedium)
+                Text("2. Upload Design Photo / PDF (Any Pages) & Notes", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
                         onClick = { orderPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -469,18 +558,79 @@ fun CartAndCheckoutScreen(
                         Text(if (attachedPhotoUri.isBlank()) strings.uploadPhoto else "Photo Added ✓", fontSize = 11.sp)
                     }
                     OutlinedButton(
-                        onClick = { orderPdfPicker.launch(arrayOf("application/pdf")) },
+                        onClick = { orderPdfPicker.launch(arrayOf("application/pdf", "image/*")) },
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (attachedPdfName.isBlank()) strings.uploadPdf else "PDF Added ✓", fontSize = 11.sp)
+                        Text(
+                            text = when {
+                                attachedPdfName.isBlank() -> strings.uploadPdf
+                                detectedPdfPages > 0 -> "PDF (${detectedPdfPages}p) ✓"
+                                else -> "PDF Added ✓"
+                            },
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                if (attachedPhotoUri.isNotBlank() || attachedPdfUri.isNotBlank()) {
+                    Surface(
+                        color = ObsidianBlack,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BrightGold),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = if (language == AppLanguage.HINDI)
+                                    "फ़ाइल अपलोड हो गई ✓ — तुरंत डिलीवरी ऑप्शन चुनें:"
+                                else
+                                    "File Uploaded ✓ — Pick Delivery Speed Instantly:",
+                                color = BrightGold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (settings.is1Hour50KmDeliveryEnabled) {
+                                    FilterChip(
+                                        selected = deliveryMode == DeliveryMode.EXPRESS_1HOUR_50KM,
+                                        onClick = { deliveryMode = DeliveryMode.EXPRESS_1HOUR_50KM },
+                                        label = { Text("1-Hr (<50 KM)", fontSize = 11.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = BrightGold,
+                                            selectedLabelColor = ObsidianBlack,
+                                            labelColor = PureWhite
+                                        )
+                                    )
+                                }
+                                if (settings.isAllIndiaDeliveryEnabled) {
+                                    FilterChip(
+                                        selected = deliveryMode == DeliveryMode.ALL_INDIA,
+                                        onClick = { deliveryMode = DeliveryMode.ALL_INDIA },
+                                        label = { Text("All India", fontSize = 11.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = BrightGold,
+                                            selectedLabelColor = ObsidianBlack,
+                                            labelColor = PureWhite
+                                        )
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 OutlinedTextField(
                     value = customInstructions,
                     onValueChange = { customInstructions = it },
                     label = { Text(strings.customInstructions) },
+                    placeholder = {
+                        Text(
+                            if (language == AppLanguage.HINDI)
+                                "लिखें कि फोटो या PDF फाइल को कैसे प्रिंट/फ्रेम बनाना है..."
+                            else
+                                "Write exact notes on how to print or frame your uploaded file..."
+                        )
+                    },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -496,6 +646,61 @@ fun CartAndCheckoutScreen(
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("3. ${strings.deliveryMethod}", style = MaterialTheme.typography.titleMedium)
 
+                if (settings.is1Hour50KmDeliveryEnabled) {
+                    DeliveryOptionRow(
+                        selected = deliveryMode == DeliveryMode.EXPRESS_1HOUR_50KM,
+                        enabled = true,
+                        title = strings.express1Hour50Km,
+                        subtitle = "${strings.express1Hour50KmSub} · ₹${settings.oneHour50KmDeliveryCharge}",
+                        onClick = { deliveryMode = DeliveryMode.EXPRESS_1HOUR_50KM }
+                    )
+                    if (deliveryMode == DeliveryMode.EXPRESS_1HOUR_50KM) {
+                        Surface(
+                            color = ObsidianBlack.copy(alpha = 0.05f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, DeepBronzeGold.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "${strings.distanceKmLabel}: $expressDistanceKm KM",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DeepBronzeGold
+                                )
+                                Slider(
+                                    value = expressDistanceKm.toFloat(),
+                                    onValueChange = {
+                                        expressDistanceKm = it.roundToInt().coerceIn(1, settings.maxExpressRadiusKm)
+                                    },
+                                    valueRange = 1f..settings.maxExpressRadiusKm.toFloat(),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = ObsidianBlack,
+                                        activeTrackColor = BrightGold
+                                    )
+                                )
+                                OutlinedTextField(
+                                    value = roadRouteDetails,
+                                    onValueChange = { roadRouteDetails = it },
+                                    label = { Text(strings.roadRouteLabel, fontSize = 11.sp) },
+                                    placeholder = {
+                                        Text(
+                                            if (language == AppLanguage.HINDI)
+                                                "जैसे: बलदेव रोड / मथुरा रोड / नजदीकी पेट्रोल पंप"
+                                            else
+                                                "e.g., Main Road / Highway / Near Landmark"
+                                        )
+                                    },
+                                    minLines = 2,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("checkout_road_route_input")
+                                )
+                            }
+                        }
+                    }
+                }
+
                 DeliveryOptionRow(
                     selected = deliveryMode == DeliveryMode.LOCAL,
                     enabled = true,
@@ -509,7 +714,7 @@ fun CartAndCheckoutScreen(
                         selected = deliveryMode == DeliveryMode.ALL_INDIA,
                         enabled = true,
                         title = strings.allIndiaDelivery,
-                        subtitle = "${settings.estimatedAllIndiaDays} · ₹${settings.allIndiaDeliveryCharge}",
+                        subtitle = "${strings.allIndiaAnywhereSub} · ${settings.estimatedAllIndiaDays} · ₹${settings.allIndiaDeliveryCharge}",
                         onClick = { deliveryMode = DeliveryMode.ALL_INDIA }
                     )
                 }
@@ -723,6 +928,8 @@ fun CartAndCheckoutScreen(
                             fullAddress,
                             cityPincode,
                             deliveryMode,
+                            roadRouteDetails,
+                            if (deliveryMode == DeliveryMode.EXPRESS_1HOUR_50KM) expressDistanceKm else 0,
                             paymentMethod,
                             paymentScreenshotUri,
                             customInstructions,

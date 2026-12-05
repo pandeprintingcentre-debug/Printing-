@@ -70,6 +70,7 @@ import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.CartAndCheckoutScreen
 import com.example.ui.screens.CatalogScreen
 import com.example.ui.screens.ContactAndSupportScreen
+import com.example.ui.screens.CustomPrintScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.OrdersAndTrackingScreen
 import com.example.ui.screens.ProductDetailScreen
@@ -78,6 +79,7 @@ import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PandeyPrintingTheme
 import com.example.ui.theme.PureWhite
 import com.example.util.IntentHelpers
+import com.example.viewmodel.DeliveryMode
 import com.example.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 
@@ -89,6 +91,7 @@ object AppRoutes {
     const val CONTACT = "contact"
     const val ADMIN = "admin"
     const val PRODUCT_DETAIL = "product/{productId}"
+    const val CUSTOM_PRINT = "custom_print"
 
     fun productDetail(productId: Long): String = "product/$productId"
 }
@@ -141,6 +144,9 @@ fun PandeyPrintingApp(viewModel: MainViewModel) {
     val settings by viewModel.storeSettings.collectAsStateWithLifecycle()
     val savedProfile by viewModel.savedCustomerProfile.collectAsStateWithLifecycle()
     val lastPlacedOrderNumber by viewModel.lastPlacedOrderNumber.collectAsStateWithLifecycle()
+    val preferredDeliveryMode by viewModel.preferredDeliveryMode.collectAsStateWithLifecycle()
+    val draftRoadRoute by viewModel.draftRoadRoute.collectAsStateWithLifecycle()
+    val draftDistanceKm by viewModel.draftDistanceKm.collectAsStateWithLifecycle()
 
     val isAdminAuthenticated by viewModel.isAdminAuthenticated.collectAsStateWithLifecycle()
     val isAdminPinConfigured by viewModel.isAdminPinConfigured.collectAsStateWithLifecycle()
@@ -209,7 +215,7 @@ fun PandeyPrintingApp(viewModel: MainViewModel) {
                 }
             },
             bottomBar = {
-                if (!useRail && currentRoute != AppRoutes.PRODUCT_DETAIL) {
+                if (!useRail && currentRoute != AppRoutes.PRODUCT_DETAIL && currentRoute != AppRoutes.CUSTOM_PRINT) {
                     NavigationBar(
                         containerColor = ObsidianBlack,
                         contentColor = PureWhite,
@@ -346,7 +352,47 @@ fun PandeyPrintingApp(viewModel: MainViewModel) {
                                     )
                                 },
                                 onCallClick = { IntentHelpers.dialBusinessNumber(context, settings.businessPhone) },
-                                onOpenDirectOrder = { navigateTopLevel(AppRoutes.CART) }
+                                onOpenDirectOrder = { navigateTopLevel(AppRoutes.CART) },
+                                onOpenCustomPrint = { mode ->
+                                    viewModel.setPreferredDeliveryPreference(mode)
+                                    navController.navigate(AppRoutes.CUSTOM_PRINT)
+                                }
+                            )
+                        }
+
+                        composable(AppRoutes.CUSTOM_PRINT) {
+                            CustomPrintScreen(
+                                settings = settings,
+                                initialDeliveryMode = preferredDeliveryMode ?: DeliveryMode.EXPRESS_1HOUR_50KM,
+                                language = language,
+                                strings = strings,
+                                onBack = { navController.popBackStack() },
+                                onProceedToCheckout = { title, type, size, pages, copies, unitPrice, pUri, pdfUri, pdfName, instr, mode, road, distKm ->
+                                    viewModel.addCustomPrintToCart(
+                                        title = title,
+                                        printOptionType = type,
+                                        selectedSize = size,
+                                        pageCount = pages,
+                                        copies = copies,
+                                        unitPrice = unitPrice,
+                                        photoUri = pUri,
+                                        pdfUri = pdfUri,
+                                        pdfName = pdfName,
+                                        instructions = instr,
+                                        preferredMode = mode,
+                                        roadRouteDetails = road,
+                                        distanceKm = distKm
+                                    )
+                                    navController.popBackStack()
+                                    navigateTopLevel(AppRoutes.CART)
+                                },
+                                onWhatsAppClick = { msg ->
+                                    IntentHelpers.openWhatsAppOrder(
+                                        context,
+                                        settings.businessWhatsapp,
+                                        msg
+                                    )
+                                }
                             )
                         }
 
@@ -449,17 +495,23 @@ fun PandeyPrintingApp(viewModel: MainViewModel) {
                                 lastPlacedOrderNumber = lastPlacedOrderNumber,
                                 language = language,
                                 strings = strings,
+                                preferredDeliveryMode = preferredDeliveryMode,
+                                draftRoadRoute = draftRoadRoute,
+                                draftDistanceKm = draftDistanceKm,
                                 calculateDeliveryCharge = viewModel::calculateDeliveryCharge,
                                 computeEstimatedDelivery = viewModel::computeEstimatedDeliveryDate,
                                 onUpdateCartQuantity = viewModel::updateCartQuantity,
                                 onRemoveCartItem = viewModel::removeFromCart,
-                                onPlaceOrder = { name, mob, addr, pin, delMode, payMethod, ssUri, instr, pUri, pdfUri, pdfName, items, clear ->
+                                onOpenCustomPrint = { navController.navigate(AppRoutes.CUSTOM_PRINT) },
+                                onPlaceOrder = { name, mob, addr, pin, delMode, roadRoute, distKm, payMethod, ssUri, instr, pUri, pdfUri, pdfName, items, clear ->
                                     viewModel.placeOrderFromCart(
                                         customerName = name,
                                         mobileNumber = mob,
                                         fullAddress = addr,
                                         cityPincode = pin,
                                         deliveryMode = delMode,
+                                        roadRouteDetails = roadRoute,
+                                        expressDistanceKm = distKm,
                                         paymentMethod = payMethod,
                                         paymentScreenshotUri = ssUri,
                                         customInstructions = instr,

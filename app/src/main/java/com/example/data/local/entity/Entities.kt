@@ -61,7 +61,10 @@ data class CartItemEntity(
     val designPdfName: String = "",
     val customInstructions: String = "",
     val imageKey: String = "",
-    val customImageUri: String = ""
+    val customImageUri: String = "",
+    val pageCount: Int = 0,
+    val printOptionType: String = "",
+    val roadRouteDetails: String = ""
 )
 
 @Entity(tableName = "orders")
@@ -87,6 +90,8 @@ data class OrderEntity(
     val attachedPhotoUri: String = "",
     val attachedPdfUri: String = "",
     val attachedPdfName: String = "",
+    val roadRouteDetails: String = "",
+    val expressDistanceKm: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -151,6 +156,9 @@ data class StoreSettingsEntity(
     val is10MinDeliveryAvailable: Boolean = false,
     val tenMinDeliveryConfirmedByAdmin: Boolean = false,
     val tenMinDeliveryCharge: Int = 79,
+    val is1Hour50KmDeliveryEnabled: Boolean = true,
+    val oneHour50KmDeliveryCharge: Int = 59,
+    val maxExpressRadiusKm: Int = 50,
     val businessPhone: String = "9286507062",
     val businessWhatsapp: String = "9286507062",
     val storeAddress: String = "Pandey Printing Center, Main Market"

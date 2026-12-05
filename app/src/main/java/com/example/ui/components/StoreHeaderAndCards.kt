@@ -164,7 +164,6 @@ fun BrandTopHeader(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Amazon/Flipkart style integrated search bar
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
@@ -213,7 +212,6 @@ fun BrandTopHeader(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Quick Contact Strip
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -284,6 +282,181 @@ fun BrandTopHeader(
 
 @Composable
 private fun ColorSurfaceHeader() = androidx.compose.ui.graphics.Color(0xFF17171D)
+
+/**
+ * Horizontal Product Row Card with dedicated Photo Column directly in front (left side) of every product,
+ * paired with Product Details, Price, Stock, and Action column on the right.
+ */
+@Composable
+fun ProductRowCard(
+    product: ProductEntity,
+    language: AppLanguage,
+    strings: UiStrings,
+    onProductClick: (ProductEntity) -> Unit,
+    onQuickAddClick: (ProductEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val displayTitle = if (language == AppLanguage.HINDI && product.nameHi.isNotBlank()) {
+        product.nameHi
+    } else {
+        product.name
+    }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onProductClick(product) }
+            .testTag("product_row_${product.id}"),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left Column: Dedicated Matching Product Photo in front of the product
+            Box(
+                modifier = Modifier
+                    .size(width = 102.dp, height = 108.dp)
+            ) {
+                ProductVisual(
+                    product = product,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (product.discountPercent > 0) {
+                    Surface(
+                        color = ObsidianBlack,
+                        shape = RoundedCornerShape(5.dp),
+                        border = BorderStroke(0.7.dp, BrightGold),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                    ) {
+                        Text(
+                            text = "${product.discountPercent}% ${strings.off}",
+                            color = BrightGold,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Right Column: Product Specifications, Price, Stock & Action
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = product.subCategory.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DeepBronzeGold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = displayTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                val metaLine = buildString {
+                    if (product.sizeLabel.isNotBlank()) append(product.sizeLabel)
+                    if (product.pageCount > 0) {
+                        if (isNotEmpty()) append(" · ")
+                        append("${product.pageCount} ${strings.pagesLabel}")
+                    }
+                }
+                if (metaLine.isNotBlank()) {
+                    Text(
+                        text = metaLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "₹${product.sellingPrice}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (product.mrp > product.sellingPrice) {
+                                Text(
+                                    text = "₹${product.mrp}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textDecoration = TextDecoration.LineThrough
+                                )
+                            }
+                        }
+                        val stockColor = when {
+                            product.stock <= 0 -> CrimsonError
+                            product.stock <= 10 -> DeepBronzeGold
+                            else -> EmeraldSuccess
+                        }
+                        Text(
+                            text = if (product.stock > 0) "${strings.inStock} (${product.stock})" else strings.outOfStock,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = stockColor
+                        )
+                    }
+
+                    Button(
+                        onClick = { onQuickAddClick(product) },
+                        enabled = product.stock > 0,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ObsidianBlack,
+                            contentColor = BrightGold
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .height(38.dp)
+                            .testTag("add_cart_btn_${product.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AddShoppingCart,
+                            contentDescription = strings.addToCart,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (product.isCustomizable) strings.orderNow else strings.addToCart,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun ProductGridCard(
@@ -384,7 +557,6 @@ fun ProductGridCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Amazon/Flipkart style price row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -440,7 +612,6 @@ fun ProductGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
-                    .testTag("add_cart_btn_${product.id}")
             ) {
                 Icon(
                     imageVector = Icons.Filled.AddShoppingCart,

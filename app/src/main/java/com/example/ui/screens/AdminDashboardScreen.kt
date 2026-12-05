@@ -68,6 +68,7 @@ import com.example.data.local.entity.OrderEntity
 import com.example.data.local.entity.ProductEntity
 import com.example.data.local.entity.PromoBannerEntity
 import com.example.data.local.entity.StoreSettingsEntity
+import com.example.ui.components.ProductVisual
 import com.example.ui.i18n.UiStrings
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.BrightGold
@@ -280,6 +281,12 @@ fun AdminDashboardScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    ProductVisual(
+                                        product = p,
+                                        modifier = Modifier.size(52.dp),
+                                        showDetailsOverlay = false
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                         Text("Stock left: ${p.stock}", color = CrimsonError, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -335,6 +342,12 @@ fun AdminDashboardScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    ProductVisual(
+                                        product = prod,
+                                        modifier = Modifier.size(58.dp),
+                                        showDetailsOverlay = false
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(prod.name, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         Text("${prod.category} · ${prod.subCategory}", fontSize = 11.sp, color = DeepBronzeGold)
@@ -398,6 +411,10 @@ fun AdminDashboardScreen(
                                         Text("₹${order.totalPayable}", fontWeight = FontWeight.ExtraBold, color = DeepBronzeGold)
                                     }
                                     Text("📞 ${order.mobileNumber} · ${order.fullAddress}, ${order.cityPincode}", fontSize = 12.sp)
+                                    Text("Delivery: ${order.deliveryMode.replace("_", " ")} · ${order.estimatedDeliveryDate}", fontSize = 11.sp, color = DeepBronzeGold, fontWeight = FontWeight.SemiBold)
+                                    if (order.roadRouteDetails.isNotBlank()) {
+                                        Text("Road/Route (${if (order.expressDistanceKm > 0) "${order.expressDistanceKm} KM" else "<50 KM"}): ${order.roadRouteDetails}", fontSize = 11.sp, color = EmeraldSuccess, fontWeight = FontWeight.SemiBold)
+                                    }
                                     Text("Items: ${order.itemsSummary}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                     if (order.customInstructions.isNotBlank()) {
                                         Text("Instructions: ${order.customInstructions}", fontSize = 12.sp, color = DeepBronzeGold)

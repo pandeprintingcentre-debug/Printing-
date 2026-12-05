@@ -90,4 +90,16 @@ object IntentHelpers {
         }
         return uri.lastPathSegment
     }
+
+    fun getPdfPageCount(context: Context, uri: Uri): Int {
+        return try {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                android.graphics.pdf.PdfRenderer(pfd).use { renderer ->
+                    renderer.pageCount
+                }
+            } ?: 0
+        } catch (_: Exception) {
+            0
+        }
+    }
 }

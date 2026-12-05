@@ -37,6 +37,7 @@ enum class ProductSortOption {
 enum class DeliveryMode(val key: String) {
     LOCAL("LOCAL"),
     ALL_INDIA("ALL_INDIA"),
+    EXPRESS_1HOUR_50KM("EXPRESS_1HOUR_50KM"),
     EXPRESS_10MIN("EXPRESS_10MIN")
 }
 
@@ -97,6 +98,15 @@ class MainViewModel @JvmOverloads constructor(
 
     private val _lastPlacedOrderNumber = MutableStateFlow<String?>(null)
     val lastPlacedOrderNumber: StateFlow<String?> = _lastPlacedOrderNumber.asStateFlow()
+
+    private val _preferredDeliveryMode = MutableStateFlow<DeliveryMode?>(null)
+    val preferredDeliveryMode: StateFlow<DeliveryMode?> = _preferredDeliveryMode.asStateFlow()
+
+    private val _draftRoadRoute = MutableStateFlow("")
+    val draftRoadRoute: StateFlow<String> = _draftRoadRoute.asStateFlow()
+
+    private val _draftDistanceKm = MutableStateFlow(10)
+    val draftDistanceKm: StateFlow<Int> = _draftDistanceKm.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -248,6 +258,64 @@ class MainViewModel @JvmOverloads constructor(
         }
     }
 
+    fun setPreferredDeliveryPreference(mode: DeliveryMode, roadRoute: String = "", distanceKm: Int = 10) {
+        _preferredDeliveryMode.value = mode
+        if (roadRoute.isNotBlank()) _draftRoadRoute.value = roadRoute
+        if (distanceKm in 1..50) _draftDistanceKm.value = distanceKm
+    }
+
+    fun addCustomPrintToCart(
+        title: String,
+        printOptionType: String,
+        selectedSize: String,
+        pageCount: Int,
+        copies: Int,
+        unitPrice: Int,
+        photoUri: String,
+        pdfUri: String,
+        pdfName: String,
+        instructions: String,
+        preferredMode: DeliveryMode,
+        roadRouteDetails: String,
+        distanceKm: Int
+    ) {
+        setPreferredDeliveryPreference(preferredMode, roadRouteDetails, distanceKm)
+        viewModelScope.launch {
+            val imageKey = when {
+                printOptionType.contains("Frame", ignoreCase = true) -> "frame_custom"
+                pdfUri.isNotBlank() -> "notebook_single"
+                else -> "frame_custom"
+            }
+            val cat = if (printOptionType.contains("Frame", ignoreCase = true)) {
+                ProductCategory.PHOTO_FRAMES.key
+            } else {
+                ProductCategory.BANNER_PRINTING.key
+            }
+            repository.addToCart(
+                CartItemEntity(
+                    productId = 0L,
+                    productName = title,
+                    category = cat,
+                    unitMrp = unitPrice,
+                    unitPrice = unitPrice,
+                    quantity = copies.coerceAtLeast(1),
+                    selectedSize = selectedSize,
+                    selectedMaterial = printOptionType,
+                    selectedQuality = if (pageCount > 0) "$pageCount Pages" else "Photo Print",
+                    designPhotoUri = photoUri,
+                    designPdfUri = pdfUri,
+                    designPdfName = pdfName,
+                    customInstructions = instructions,
+                    imageKey = imageKey,
+                    customImageUri = photoUri,
+                    pageCount = pageCount,
+                    printOptionType = printOptionType,
+                    roadRouteDetails = roadRouteDetails
+                )
+            )
+        }
+    }
+
     fun updateCartQuantity(item: CartItemEntity, newQty: Int) {
         viewModelScope.launch {
             repository.updateCartItem(item.copy(quantity = newQty))
@@ -265,6 +333,7 @@ class MainViewModel @JvmOverloads constructor(
     ): Int = when (mode) {
         DeliveryMode.LOCAL -> if (subtotal >= settings.freeLocalDeliveryThreshold) 0 else settings.localDeliveryCharge
         DeliveryMode.ALL_INDIA -> settings.allIndiaDeliveryCharge
+        DeliveryMode.EXPRESS_1HOUR_50KM -> settings.oneHour50KmDeliveryCharge
         DeliveryMode.EXPRESS_10MIN -> settings.tenMinDeliveryCharge
     }
 
@@ -272,6 +341,7 @@ class MainViewModel @JvmOverloads constructor(
         val cal = Calendar.getInstance()
         val fmt = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH)
         return when (mode) {
+            DeliveryMode.EXPRESS_1HOUR_50KM -> "Within 1 Hour (Today · Road Dispatch <${settings.maxExpressRadiusKm} KM)"
             DeliveryMode.EXPRESS_10MIN -> "Within 10–25 mins (Today, <50 KM)"
             DeliveryMode.LOCAL -> {
                 cal.add(Calendar.DAY_OF_YEAR, 2)
@@ -290,6 +360,8 @@ class MainViewModel @JvmOverloads constructor(
         fullAddress: String,
         cityPincode: String,
         deliveryMode: DeliveryMode,
+        roadRouteDetails: String = "",
+        expressDistanceKm: Int = 0,
         paymentMethod: PaymentMethodOption,
         paymentScreenshotUri: String,
         customInstructions: String,
@@ -308,8 +380,20 @@ class MainViewModel @JvmOverloads constructor(
             val totalPayable = subtotal + deliveryFee
             val orderNum = "PPC-${System.currentTimeMillis().toString().takeLast(6)}"
             val eta = computeEstimatedDeliveryDate(deliveryMode, settings)
-            val summary = itemsToOrder.joinToString(", ") { "${it.productName} ×${it.quantity}" }
+            val summary = itemsToOrder.joinToString(", ") {
+                if (it.pageCount > 0) "${it.productName} (${it.pageCount}p) ×${it.quantity}" else "${it.productName} ×${it.quantity}"
+            }
             val paymentStatus = if (paymentMethod == PaymentMethodOption.COD) "COD_PENDING" else "PENDING_VERIFICATION"
+            val combinedPhoto = attachedPhotoUri.ifBlank { itemsToOrder.firstNotNullOfOrNull { it.designPhotoUri.takeIf(String::isNotBlank) } ?: "" }
+            val combinedPdf = attachedPdfUri.ifBlank { itemsToOrder.firstNotNullOfOrNull { it.designPdfUri.takeIf(String::isNotBlank) } ?: "" }
+            val combinedPdfName = attachedPdfName.ifBlank { itemsToOrder.firstNotNullOfOrNull { it.designPdfName.takeIf(String::isNotBlank) } ?: "" }
+            val combinedNotes = listOfNotNull(
+                customInstructions.trim().takeIf { it.isNotBlank() },
+                itemsToOrder.mapNotNull { it.customInstructions.takeIf(String::isNotBlank) }.distinct().joinToString(" | ").takeIf { it.isNotBlank() }
+            ).distinct().joinToString("\n")
+            val resolvedRoad = roadRouteDetails.ifBlank {
+                itemsToOrder.firstNotNullOfOrNull { it.roadRouteDetails.takeIf(String::isNotBlank) } ?: ""
+            }
 
             val order = OrderEntity(
                 orderNumber = orderNum,
@@ -328,10 +412,12 @@ class MainViewModel @JvmOverloads constructor(
                 paymentStatus = paymentStatus,
                 paymentScreenshotUri = paymentScreenshotUri,
                 orderStatus = OrderStatuses.PLACED,
-                customInstructions = customInstructions.trim(),
-                attachedPhotoUri = attachedPhotoUri,
-                attachedPdfUri = attachedPdfUri,
-                attachedPdfName = attachedPdfName
+                customInstructions = combinedNotes,
+                attachedPhotoUri = combinedPhoto,
+                attachedPdfUri = combinedPdf,
+                attachedPdfName = combinedPdfName,
+                roadRouteDetails = resolvedRoad.trim(),
+                expressDistanceKm = expressDistanceKm
             )
 
             val orderItems = itemsToOrder.map {
@@ -357,6 +443,8 @@ class MainViewModel @JvmOverloads constructor(
             repository.placeOrder(order, orderItems, clearCartAfter)
             prefs.saveCustomerProfile(customerName.trim(), mobileNumber.trim(), fullAddress.trim(), cityPincode.trim())
             _lastPlacedOrderNumber.value = orderNum
+            _preferredDeliveryMode.value = null
+            _draftRoadRoute.value = ""
             onOrderCreated(orderNum)
         }
     }

@@ -26,8 +26,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,15 +60,16 @@ import com.example.data.local.entity.ProductCategory
 import com.example.data.local.entity.ProductEntity
 import com.example.data.local.entity.PromoBannerEntity
 import com.example.data.local.entity.StoreSettingsEntity
-import com.example.ui.components.ProductGridCard
+import com.example.ui.components.ProductRowCard
 import com.example.ui.i18n.UiStrings
 import com.example.ui.theme.BrightGold
 import com.example.ui.theme.ChampagneGold
-import com.example.ui.theme.CharcoalElevated
 import com.example.ui.theme.DeepBronzeGold
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.PureWhite
+
+import com.example.viewmodel.DeliveryMode
 
 @Composable
 fun HomeScreen(
@@ -83,21 +87,16 @@ fun HomeScreen(
     onWhatsAppClick: () -> Unit,
     onCallClick: () -> Unit,
     onOpenDirectOrder: () -> Unit,
+    onOpenCustomPrint: (DeliveryMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val columns = when {
-            maxWidth >= 900.dp -> 4
-            maxWidth >= 600.dp -> 3
-            else -> 2
-        }
+        val isWide = maxWidth >= 800.dp
 
-        // If actively searching on Home, show live filtered search results cleanly
         if (searchQuery.isNotBlank()) {
-            val rows = filteredProducts.chunked(columns)
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 item {
@@ -107,7 +106,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                if (rows.isEmpty()) {
+                if (filteredProducts.isEmpty()) {
                     item {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -133,33 +132,21 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    items(rows) { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            rowItems.forEach { product ->
-                                ProductGridCard(
-                                    product = product,
-                                    language = language,
-                                    strings = strings,
-                                    onProductClick = onProductClick,
-                                    onQuickAddClick = onQuickAddClick,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            repeat(columns - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
+                    items(filteredProducts, key = { it.id }) { product ->
+                        ProductRowCard(
+                            product = product,
+                            language = language,
+                            strings = strings,
+                            onProductClick = onProductClick,
+                            onQuickAddClick = onQuickAddClick
+                        )
                     }
                 }
             }
             return@BoxWithConstraints
         }
 
-        val featured = products.filter { it.isFeatured }.ifEmpty { products.take(12) }
-        val featuredRows = featured.take(12).chunked(columns)
+        val visibleCats = categories.filter { it.isVisible }
 
         LazyColumn(
             contentPadding = PaddingValues(bottom = 24.dp),
@@ -201,10 +188,7 @@ fun HomeScreen(
                             .padding(18.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Surface(
-                            color = BrightGold,
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
+                        Surface(color = BrightGold, shape = RoundedCornerShape(6.dp)) {
                             Text(
                                 text = if (language == AppLanguage.HINDI) "200+ प्रीमियम उत्पाद" else "200+ STUDIO PRODUCTS",
                                 color = ObsidianBlack,
@@ -272,6 +256,16 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (settings.is1Hour50KmDeliveryEnabled) {
+                        item {
+                            DeliveryBadgeChip(
+                                icon = Icons.Filled.DirectionsCar,
+                                title = if (language == AppLanguage.HINDI) "1-घंटे डिलीवरी (<50 KM)" else "1-Hr Road Express (<50 KM)",
+                                subtitle = if (language == AppLanguage.HINDI) "फाइल / फोटो अपलोड करें · ₹${settings.oneHour50KmDeliveryCharge}" else "Upload File/Photo · ₹${settings.oneHour50KmDeliveryCharge}",
+                                highlightGold = true
+                            )
+                        }
+                    }
                     item {
                         DeliveryBadgeChip(
                             icon = Icons.Filled.LocalShipping,
@@ -282,7 +276,7 @@ fun HomeScreen(
                     if (settings.isAllIndiaDeliveryEnabled) {
                         item {
                             DeliveryBadgeChip(
-                                icon = Icons.Filled.Verified,
+                                icon = Icons.Filled.Public,
                                 title = if (language == AppLanguage.HINDI) "ऑल इंडिया डिलीवरी" else "All India Shipping",
                                 subtitle = "${settings.estimatedAllIndiaDays} · ₹${settings.allIndiaDeliveryCharge}"
                             )
@@ -301,7 +295,103 @@ fun HomeScreen(
                 }
             }
 
-            // Active Promo Banners Carousel (Admin Editable)
+            // 3 Featured Print & Delivery Action Cards (50KM 1-Hour, Custom Photo/PDF Print, All-India Delivery)
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (language == AppLanguage.HINDI) "विशेष प्रिंटिंग और डिलीवरी सेवाएं" else "Express Printing & Delivery Options",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    // Card 1: 50 KM 1-Hour Express File Upload & Road Delivery
+                    ServiceHighlightCard(
+                        icon = Icons.Filled.DirectionsCar,
+                        badge = if (language == AppLanguage.HINDI) "50 KM · 1 घंटे में डिलीवरी" else "1-HOUR ROAD EXPRESS (<50 KM)",
+                        title = if (language == AppLanguage.HINDI) "फाइल अपलोड करें — 1 घंटे में घर/रोड पर डिलीवरी" else "Upload Any-Page PDF or Photo for 1-Hour Delivery",
+                        subtitle = if (language == AppLanguage.HINDI)
+                            "कितने भी पेज की PDF या फ्रेम फोटो डालें, नीचे नोट व रोड/रास्ता लिखें — 50 किमी के अंदर 1 घंटे में डिलीवरी।"
+                        else
+                            "Upload multi-page PDF or photo, add print notes & road landmark — delivered within 1 hour up to 50 KM.",
+                        ctaLabel = if (language == AppLanguage.HINDI) "फाइल अपलोड & 1-घंटे ऑर्डर" else "Upload File & Book 1-Hr",
+                        highlightDark = true,
+                        onClick = { onOpenCustomPrint(DeliveryMode.EXPRESS_1HOUR_50KM) },
+                        modifier = Modifier.testTag("home_card_50km_1hr")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Card 2: Custom Photo / PDF Print
+                        ServiceHighlightCard(
+                            icon = Icons.Filled.PictureAsPdf,
+                            badge = if (language == AppLanguage.HINDI) "सादा फोटो / PDF प्रिंट" else "CUSTOM PHOTO & PDF",
+                            title = if (language == AppLanguage.HINDI) "कस्टम फोटो और फाइल प्रिंट" else "Custom Photo & File Print",
+                            subtitle = if (language == AppLanguage.HINDI) "सादा फोटो, फ्रेम फोटो या PDF प्रिंट मनपसंद नोट्स के साथ" else "Plain photo, frame print or multi-page PDF with custom notes",
+                            ctaLabel = if (language == AppLanguage.HINDI) "प्रिंट कराएं" else "Print Now",
+                            highlightDark = false,
+                            onClick = { onOpenCustomPrint(DeliveryMode.LOCAL) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_card_custom_print")
+                        )
+
+                        // Card 3: All-India Delivery
+                        ServiceHighlightCard(
+                            icon = Icons.Filled.Public,
+                            badge = if (language == AppLanguage.HINDI) "पूरे भारत में डिलीवरी" else "ALL INDIA PARCEL",
+                            title = if (language == AppLanguage.HINDI) "इंडिया में कहीं भी मंगाएं" else "Deliver Anywhere in India",
+                            subtitle = if (language == AppLanguage.HINDI) "कस्टमाइज फोटो, फ्रेम व फाइल पूरे भारत में कूरियर से" else "Ship custom prints, frames & books across India",
+                            ctaLabel = if (language == AppLanguage.HINDI) "ऑर्डर करें" else "Ship India",
+                            highlightDark = false,
+                            onClick = { onOpenCustomPrint(DeliveryMode.ALL_INDIA) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_card_all_india")
+                        )
+                    }
+                }
+            }
+
+            // 4 Core Product Categories With Studio Images
+            item {
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    Text(
+                        text = strings.shopByCategory,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val catRows = visibleCats.chunked(if (isWide) 4 else 2)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        catRows.forEach { rowCats ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                rowCats.forEach { cat ->
+                                    val count = products.count { it.category == cat.categoryKey }
+                                    CategoryShowcaseCard(
+                                        config = cat,
+                                        productCount = count,
+                                        language = language,
+                                        onClick = { onCategoryClick(cat.categoryKey) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat((if (isWide) 4 else 2) - rowCats.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Active Promo Banners
             val activePromos = promoBanners.filter { it.isActive }
             if (activePromos.isNotEmpty()) {
                 item {
@@ -318,10 +408,7 @@ fun HomeScreen(
                                 modifier = Modifier.width(280.dp)
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
-                                    Surface(
-                                        color = ChampagneGold.copy(alpha = 0.2f),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
+                                    Surface(color = ChampagneGold.copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp)) {
                                         Text(
                                             text = promo.badgeText,
                                             color = BrightGold,
@@ -353,96 +440,49 @@ fun HomeScreen(
                 }
             }
 
-            // 4 Core Product Categories With Studio Images
-            item {
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text(
-                        text = strings.shopByCategory,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val visibleCats = categories.filter { it.isVisible }
-                    val catRows = visibleCats.chunked(2)
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        catRows.forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                pair.forEach { cat ->
-                                    val count = products.count { it.category == cat.categoryKey }
-                                    CategoryShowcaseCard(
-                                        config = cat,
-                                        productCount = count,
-                                        language = language,
-                                        onClick = { onCategoryClick(cat.categoryKey) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
+            // Separate Dedicated Column / Section for EACH Category with Photo in front of every product
+            val categoryGroups = visibleCats.map { cfg ->
+                cfg to products.filter { it.category == cfg.categoryKey }.take(4)
             }
 
-            // Featured Products Section
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = strings.featuredPicks,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Surface(
-                        onClick = { onCategoryClick(ProductCategory.PHOTO_FRAMES.key) },
-                        color = Color.Transparent
+            if (isWide) {
+                val pairedColumns = categoryGroups.chunked(2)
+                items(pairedColumns) { pair ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = strings.allProducts,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = DeepBronzeGold
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = DeepBronzeGold,
-                                modifier = Modifier.size(16.dp)
+                        pair.forEach { (cfg, catProducts) ->
+                            CategoryColumnSection(
+                                config = cfg,
+                                totalInCategory = products.count { it.category == cfg.categoryKey },
+                                products = catProducts,
+                                language = language,
+                                strings = strings,
+                                onViewAll = { onCategoryClick(cfg.categoryKey) },
+                                onProductClick = onProductClick,
+                                onQuickAddClick = onQuickAddClick,
+                                modifier = Modifier.weight(1f)
                             )
                         }
+                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
-            }
-
-            items(featuredRows) { rowItems ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    rowItems.forEach { product ->
-                        ProductGridCard(
-                            product = product,
-                            language = language,
-                            strings = strings,
-                            onProductClick = onProductClick,
-                            onQuickAddClick = onQuickAddClick,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    repeat(columns - rowItems.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
+            } else {
+                items(categoryGroups, key = { it.first.categoryKey }) { (cfg, catProducts) ->
+                    CategoryColumnSection(
+                        config = cfg,
+                        totalInCategory = products.count { it.category == cfg.categoryKey },
+                        products = catProducts,
+                        language = language,
+                        strings = strings,
+                        onViewAll = { onCategoryClick(cfg.categoryKey) },
+                        onProductClick = onProductClick,
+                        onQuickAddClick = onQuickAddClick,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                 }
             }
 
@@ -472,10 +512,7 @@ fun HomeScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = onWhatsAppClick,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = EmeraldSuccess,
-                                    contentColor = PureWhite
-                                ),
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess, contentColor = PureWhite),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -485,10 +522,7 @@ fun HomeScreen(
                             }
                             Button(
                                 onClick = onCallClick,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BrightGold,
-                                    contentColor = ObsidianBlack
-                                ),
+                                colors = ButtonDefaults.buttonColors(containerColor = BrightGold, contentColor = ObsidianBlack),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -499,6 +533,89 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryColumnSection(
+    config: CategoryConfigEntity,
+    totalInCategory: Int,
+    products: List<ProductEntity>,
+    language: AppLanguage,
+    strings: UiStrings,
+    onViewAll: () -> Unit,
+    onProductClick: (ProductEntity) -> Unit,
+    onQuickAddClick: (ProductEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = BorderStroke(1.dp, ChampagneGold.copy(alpha = 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Column Header with Category Title & View All
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (language == AppLanguage.HINDI) config.titleHi else config.titleEn,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = if (language == AppLanguage.HINDI) config.subtitleHi else config.subtitleEn,
+                        fontSize = 11.sp,
+                        color = DeepBronzeGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    onClick = onViewAll,
+                    color = ObsidianBlack,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(0.8.dp, BrightGold)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (language == AppLanguage.HINDI) "सभी $totalInCategory" else "All $totalInCategory",
+                            color = BrightGold,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = BrightGold,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
+
+            // Product Rows inside this Category Column (Photo directly in front of every product)
+            products.forEach { product ->
+                ProductRowCard(
+                    product = product,
+                    language = language,
+                    strings = strings,
+                    onProductClick = onProductClick,
+                    onQuickAddClick = onQuickAddClick
+                )
             }
         }
     }
@@ -521,7 +638,7 @@ private fun CategoryShowcaseCard(
 
     Card(
         modifier = modifier
-            .height(150.dp)
+            .height(140.dp)
             .clickable(onClick = onClick)
             .testTag("category_card_${config.categoryKey}"),
         shape = RoundedCornerShape(16.dp),
@@ -621,6 +738,96 @@ private fun DeliveryBadgeChip(
                     text = subtitle,
                     fontSize = 10.sp,
                     color = if (highlightGold) BrightGold else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceHighlightCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    badge: String,
+    title: String,
+    subtitle: String,
+    ctaLabel: String,
+    highlightDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlightDark) ObsidianBlack else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(1.2.dp, if (highlightDark) BrightGold else ChampagneGold.copy(alpha = 0.7f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    color = if (highlightDark) BrightGold else ObsidianBlack,
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (highlightDark) ObsidianBlack else BrightGold,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = badge,
+                            color = if (highlightDark) ObsidianBlack else BrightGold,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = if (highlightDark) PureWhite else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = if (highlightDark) PureWhite.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = ctaLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (highlightDark) BrightGold else DeepBronzeGold
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = if (highlightDark) BrightGold else DeepBronzeGold,
+                    modifier = Modifier.size(13.dp)
                 )
             }
         }

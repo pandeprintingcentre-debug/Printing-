@@ -390,6 +390,9 @@ fun AdminDeliveryAndStoreSection(
     var tenMinAvailable by remember(settings.is10MinDeliveryAvailable) { mutableStateOf(settings.is10MinDeliveryAvailable) }
     var tenMinConfirmed by remember(settings.tenMinDeliveryConfirmedByAdmin) { mutableStateOf(settings.tenMinDeliveryConfirmedByAdmin) }
     var tenMinFee by remember(settings.tenMinDeliveryCharge) { mutableStateOf(settings.tenMinDeliveryCharge.toString()) }
+    var oneHourEnabled by remember(settings.is1Hour50KmDeliveryEnabled) { mutableStateOf(settings.is1Hour50KmDeliveryEnabled) }
+    var oneHourFee by remember(settings.oneHour50KmDeliveryCharge) { mutableStateOf(settings.oneHour50KmDeliveryCharge.toString()) }
+    var oneHourRadius by remember(settings.maxExpressRadiusKm) { mutableStateOf(settings.maxExpressRadiusKm.toString()) }
     var storeAddr by remember(settings.storeAddress) { mutableStateOf(settings.storeAddress) }
     var savedDeliveryNotice by remember { mutableStateOf(false) }
 
@@ -405,7 +408,7 @@ fun AdminDeliveryAndStoreSection(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Delivery Charges & 10-Min Express Control", style = MaterialTheme.typography.titleMedium)
+                Text("Delivery Charges, 1-Hour (<50 KM) & Express Control", style = MaterialTheme.typography.titleMedium)
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -426,6 +429,34 @@ fun AdminDeliveryAndStoreSection(
                     )
                 }
                 OutlinedTextField(value = localDays, onValueChange = { localDays = it }, label = { Text("Local ETA Label") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("1-Hour Express Delivery (<50 KM)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Road delivery within 1 hour up to 50 KM", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = oneHourEnabled, onCheckedChange = { oneHourEnabled = it })
+                }
+                if (oneHourEnabled) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = oneHourFee,
+                            onValueChange = { oneHourFee = it.filter { c -> c.isDigit() } },
+                            label = { Text("1-Hour Charge (₹)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = oneHourRadius,
+                            onValueChange = { oneHourRadius = it.filter { c -> c.isDigit() } },
+                            label = { Text("Radius (KM)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                    }
+                }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Enable All India Delivery", fontWeight = FontWeight.SemiBold)
@@ -494,6 +525,9 @@ fun AdminDeliveryAndStoreSection(
                                 is10MinDeliveryAvailable = tenMinAvailable,
                                 tenMinDeliveryConfirmedByAdmin = tenMinConfirmed,
                                 tenMinDeliveryCharge = tenMinFee.toIntOrNull() ?: 79,
+                                is1Hour50KmDeliveryEnabled = oneHourEnabled,
+                                oneHour50KmDeliveryCharge = oneHourFee.toIntOrNull() ?: 59,
+                                maxExpressRadiusKm = (oneHourRadius.toIntOrNull() ?: 50).coerceIn(5, 100),
                                 storeAddress = storeAddr.trim()
                             )
                         )
