@@ -1,0 +1,6 @@
+{
+  "name": "Pandey Printing Center",
+  "description": "E-commerce and custom printing services app for photo frames, stationery, notebooks, books, and custom banners with order tracking and admin management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
